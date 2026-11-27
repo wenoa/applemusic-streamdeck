@@ -1,4 +1,7 @@
-protocol PluginCommand {
+import Foundation
+
+// Decoded from the plugin's message, with its parameters.
+protocol PluginCommand: Decodable {
   func execute(on aMusic: Music)
 }
 
@@ -39,18 +42,18 @@ struct ToggleFavoriteCommand: PluginCommand {
 }
 
 struct ChangeVolumeCommand: PluginCommand {
-  let points: Int
+  let percentagePoints: Int
 
   func execute(on aMusic: Music) {
-    aMusic.changeVolume(by: points)
+    aMusic.changeVolume(by: percentagePoints)
   }
 }
 
 struct PlayPlaylistCommand: PluginCommand {
-  let playlistIdentifier: String
+  let playlist: String
 
   func execute(on aMusic: Music) {
-    aMusic.play(playlistIdentifier: playlistIdentifier)
+    aMusic.play(playlistIdentifier: playlist)
   }
 }
 
@@ -61,10 +64,10 @@ struct ListPlaylistsCommand: PluginCommand {
 }
 
 struct DescribePlaylistCommand: PluginCommand {
-  let playlistIdentifier: String
+  let playlist: String
 
   func execute(on aMusic: Music) {
-    aMusic.reportPlaylist(identifiedBy: playlistIdentifier)
+    aMusic.reportPlaylist(identifiedBy: playlist)
   }
 }
 
@@ -80,38 +83,32 @@ struct IgnoredCommand: PluginCommand {
 }
 
 struct PluginCommandRegistry {
-  private let commands: [String: ([String: Any]) -> PluginCommand] = [
-    "open": { _ in OpenMusicCommand() },
-    "revealAutomationPermission": { _ in RevealAutomationPermissionCommand() },
-    "togglePlayback": { _ in TogglePlaybackCommand() },
-    "skipToNextTrack": { _ in SkipToNextTrackCommand() },
-    "returnToPreviousTrack": { _ in ReturnToPreviousTrackCommand() },
-    "toggleFavorite": { _ in ToggleFavoriteCommand() },
-    "changeVolume": { message in
-      Self.command(from: message, with: "percentagePoints", ChangeVolumeCommand.init(points:))
-    },
-    "playPlaylist": { message in
-      Self.command(from: message, with: "playlist", PlayPlaylistCommand.init(playlistIdentifier:))
-    },
-    "listPlaylists": { _ in ListPlaylistsCommand() },
-    "describePlaylist": { message in
-      Self.command(from: message, with: "playlist", DescribePlaylistCommand.init(playlistIdentifier:))
-    },
-    "reportSituation": { _ in ReportSituationCommand() },
-  ]
-
-  // A command whose parameter is missing or of another kind is ignored.
-  private static func command<Parameter, Command: PluginCommand>(
-    from aMessage: [String: Any],
-    with aParameterName: String,
-    _ aCommandFromParameter: (Parameter) -> Command
-  ) -> PluginCommand {
-    (aMessage[aParameterName] as? Parameter).map { parameter -> PluginCommand in aCommandFromParameter(parameter) } ?? IgnoredCommand()
+  private struct NamedCommand: Decodable {
+    let command: String
   }
 
-  func command(from aMessage: [String: Any]) -> PluginCommand {
-    (aMessage["command"] as? String)
-      .flatMap { name in commands[name] }
-      .map { commandFrom in commandFrom(aMessage) } ?? IgnoredCommand()
+  private let commands: [String: PluginCommand.Type] = [
+    "open": OpenMusicCommand.self,
+    "revealAutomationPermission": RevealAutomationPermissionCommand.self,
+    "togglePlayback": TogglePlaybackCommand.self,
+    "skipToNextTrack": SkipToNextTrackCommand.self,
+    "returnToPreviousTrack": ReturnToPreviousTrackCommand.self,
+    "toggleFavorite": ToggleFavoriteCommand.self,
+    "changeVolume": ChangeVolumeCommand.self,
+    "playPlaylist": PlayPlaylistCommand.self,
+    "listPlaylists": ListPlaylistsCommand.self,
+    "describePlaylist": DescribePlaylistCommand.self,
+    "reportSituation": ReportSituationCommand.self,
+  ]
+
+  // A message that isn't a known command, or whose parameter is missing or of another kind, is ignored.
+  func command(from aMessage: Data) -> PluginCommand {
+    do {
+      let name = try JSONDecoder().decode(NamedCommand.self, from: aMessage).command
+
+      return try JSONDecoder().decode(commands[name, default: IgnoredCommand.self], from: aMessage)
+    } catch {
+      return IgnoredCommand()
+    }
   }
 }

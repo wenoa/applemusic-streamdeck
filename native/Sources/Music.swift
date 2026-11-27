@@ -6,7 +6,7 @@ final class Music {
   private let plugin: PluginConnection
   private let situationOfMusic: SituationOfMusic
   private let playlists: PlaylistLibrary
-  private var lastReportedSituation = ""
+  private var lastReportedSituation: NSDictionary = [:]
 
   private init(
     script aScript: AppleScriptHandlers,
@@ -43,16 +43,15 @@ final class Music {
   }
 
   func reportSituation() {
-    let situation = situationOfMusic
-      .current()
-      .serialized()
+    let situation = situationOfMusic.current()
+    let event = NSDictionary(dictionary: situation.event())
 
-    guard situation != lastReportedSituation else {
+    guard event != lastReportedSituation else {
       return
     }
 
-    lastReportedSituation = situation
-    plugin.send(situation)
+    lastReportedSituation = event
+    plugin.report(situation)
   }
 
   func open() {

@@ -1,29 +1,28 @@
 import Foundation
 
 protocol PluginConnection {
-  func send(_ aSerializedEvent: String)
+  func report(_ anEvent: PluginEvent)
 
   func log(_ aMessage: String)
-}
-
-extension PluginConnection {
-  func report(_ anEvent: PluginEvent) {
-    send(anEvent.serialized())
-  }
 }
 
 final class PluginChannel: PluginConnection {
   private var incompleteLine = ""
 
-  func send(_ aSerializedEvent: String) {
-    FileHandle.standardOutput.write(Data("\(aSerializedEvent)\n".utf8))
+  func report(_ anEvent: PluginEvent) {
+    do {
+      FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: anEvent.event(), options: [.sortedKeys]) + Data("\n".utf8))
+    } catch {
+      log("Could not report \(anEvent.event()): \(error)")
+    }
   }
 
   func log(_ aMessage: String) {
     FileHandle.standardError.write(Data("\(aMessage)\n".utf8))
   }
 
-  func listen(_ aReceiver: @escaping ([String: Any]) -> Void) {
+  // Each line the plugin sends is one message.
+  func listen(_ aReceiver: @escaping (Data) -> Void) {
     FileHandle.standardInput.readabilityHandler = { input in
       let data = input.availableData
 
@@ -34,7 +33,7 @@ final class PluginChannel: PluginConnection {
 
       DispatchQueue.main.async {
         self.completeLines(with: String(decoding: data, as: UTF8.self)).forEach { line in
-          self.parsed(line).map(aReceiver)
+          aReceiver(Data(line.utf8))
         }
       }
     }
@@ -45,14 +44,5 @@ final class PluginChannel: PluginConnection {
     incompleteLine = lines.removeLast()
 
     return lines.filter { line in !line.trimmingCharacters(in: .whitespaces).isEmpty }
-  }
-
-  private func parsed(_ aLine: String) -> [String: Any]? {
-    guard let message = (try? JSONSerialization.jsonObject(with: Data(aLine.utf8))) as? [String: Any] else {
-      log("Ignored malformed message: \(aLine)")
-      return nil
-    }
-
-    return message
   }
 }

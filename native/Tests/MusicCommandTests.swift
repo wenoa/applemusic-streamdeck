@@ -6,10 +6,10 @@ import Testing
   let plugin = FakePlugin()
   let script = FakeMusicScript().replying(to: "snapshot", with: Descriptors.list([Descriptors.text("stopped")]))
 
-  func execute(_ message: [String: Any], running: Bool) -> FakeMusicApplication {
+  func execute(_ message: String, running: Bool) -> FakeMusicApplication {
     let application = FakeMusicApplication(isRunning: running)
     PluginCommandRegistry()
-      .command(from: message)
+      .command(from: Data(message.utf8))
       .execute(on: Music.controlling(script, through: application, reportingTo: plugin))
 
     return application
@@ -21,32 +21,33 @@ import Testing
     ("returnToPreviousTrack", "returnToPreviousTrack"),
     ("toggleFavorite", "toggleFavoriteOfCurrentTrack"),
   ]) func runsTheHandlerOfTheCommandAndReportsTheSituation(command: String, handler: String) {
-    _ = execute(["command": command], running: true)
+    _ = execute(#"{"command": "\#(command)"}"#, running: true)
 
     #expect(script.handlersCalled() == [handler, "snapshot"])
     #expect(plugin.events() == [["type": "stopped"]])
   }
 
   @Test func changesTheVolumeByThePercentagePoints() {
-    _ = execute(["command": "changeVolume", "percentagePoints": -15], running: true)
+    _ = execute(#"{"command": "changeVolume", "percentagePoints": -15}"#, running: true)
 
-    #expect(script.argumentsOfLastCall(to: "changeVolumeBy").map { argument in argument.int32Value } == [-15])
+    #expect(script.arguments(ofCallsTo: "changeVolumeBy").map { arguments in arguments.map { argument in argument.int32Value } } == [[-15]])
   }
 
-  @Test func playsThePlaylist() {
-    _ = execute(["command": "playPlaylist", "playlist": "26C1"], running: true)
+  @Test func playsThePlaylist() throws {
+    _ = execute(#"{"command": "playPlaylist", "playlist": "26C1"}"#, running: true)
 
-    #expect(script.argumentsOfLastCall(to: "playPlaylist").map { argument in argument.stringValue } == ["26C1"])
+    #expect(try script.arguments(ofCallsTo: "playPlaylist").map { arguments in try arguments.map { argument in try argument.text() } } == [["26C1"]])
   }
 
   @Test(arguments: [
-    ["command": "changeVolume", "percentagePoints": "much"],
-    ["command": "changeVolume"],
-    ["command": "playPlaylist", "playlist": 7],
-    ["command": "describePlaylist"],
-    ["command": "unknown"],
-    ["percentagePoints": 5],
-  ] as [[String: Any]]) func ignoresMalformedCommands(message: [String: Any]) {
+    #"{"command": "changeVolume", "percentagePoints": "much"}"#,
+    #"{"command": "changeVolume"}"#,
+    #"{"command": "playPlaylist", "playlist": 7}"#,
+    #"{"command": "describePlaylist"}"#,
+    #"{"command": "unknown"}"#,
+    #"{"percentagePoints": 5}"#,
+    "not a message",
+  ]) func ignoresMalformedCommands(message: String) {
     _ = execute(message, running: true)
 
     #expect(script.handlersCalled() == [])
@@ -54,7 +55,7 @@ import Testing
   }
 
   @Test func doesNotAskAClosedMusicToRunACommand() {
-    _ = execute(["command": "togglePlayback"], running: false)
+    _ = execute(#"{"command": "togglePlayback"}"#, running: false)
 
     #expect(script.handlersCalled() == [])
     #expect(plugin.events() == [["type": "closed"]])
@@ -65,7 +66,7 @@ import Testing
     _ = script.quittingMusic(application, during: "togglePlayback")
 
     PluginCommandRegistry()
-      .command(from: ["command": "togglePlayback"])
+      .command(from: Data(#"{"command": "togglePlayback"}"#.utf8))
       .execute(on: Music.controlling(script, through: application, reportingTo: plugin))
 
     #expect(plugin.events() == [["type": "closed"]])
@@ -74,26 +75,26 @@ import Testing
   @Test func logsAFailedCommand() {
     _ = script.failing("togglePlayback", with: AppleScriptFailure(number: -1728, message: "no track"))
 
-    _ = execute(["command": "togglePlayback"], running: true)
+    _ = execute(#"{"command": "togglePlayback"}"#, running: true)
 
     #expect(plugin.logs == ["togglePlayback failed: -1728 no track"])
     #expect(plugin.events() == [["type": "stopped"]])
   }
 
   @Test func opensMusic() {
-    let application = execute(["command": "open"], running: false)
+    let application = execute(#"{"command": "open"}"#, running: false)
 
     #expect(application.openings == 1)
   }
 
   @Test func revealsTheAutomationPermission() {
-    let application = execute(["command": "revealAutomationPermission"], running: true)
+    let application = execute(#"{"command": "revealAutomationPermission"}"#, running: true)
 
     #expect(application.automationPermissionRevelations == 1)
   }
 
   @Test func reportsTheSituationWhenAsked() {
-    _ = execute(["command": "reportSituation"], running: true)
+    _ = execute(#"{"command": "reportSituation"}"#, running: true)
 
     #expect(plugin.events() == [["type": "stopped"]])
   }

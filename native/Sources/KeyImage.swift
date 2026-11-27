@@ -1,5 +1,8 @@
 import AppKit
 
+struct UnreadableArtwork: Error {
+}
+
 struct KeyImage {
   private static let side = 144
 
@@ -9,68 +12,53 @@ struct KeyImage {
     aDescription.merging(["artwork": dataURI]) { _, artwork in artwork }
   }
 
-  static func cover(from someArtworkData: Data) -> KeyImage? {
-    guard let artwork = NSImage(data: someArtworkData) else {
-      return nil
-    }
-
-    return drawn { canvas in
-      draw(artwork, in: canvas)
-    }
+  static func cover(from someArtworkData: Data) throws -> KeyImage {
+    try mosaic(from: [someArtworkData])
   }
 
-  static func mosaic(from someArtworksData: [Data]) -> KeyImage? {
-    let artworks = someArtworksData.compactMap { NSImage(data: $0) }
+  // A single artwork when there are fewer than four.
+  static func mosaic(from someArtworksData: [Data]) throws -> KeyImage {
+    let artworks = someArtworksData.compactMap(NSImage.init(data:))
 
-    guard artworks.count >= 4 else {
-      return artworks.first.flatMap { artwork in
-        drawn { canvas in
-          draw(artwork, in: canvas)
-        }
-      }
+    guard !artworks.isEmpty else {
+      throw UnreadableArtwork()
     }
 
-    return drawn { canvas in
-      let half = canvas.width / 2
-      let quadrants = [
-        NSRect(x: 0, y: half, width: half, height: half),
-        NSRect(x: half, y: half, width: half, height: half),
-        NSRect(x: 0, y: 0, width: half, height: half),
-        NSRect(x: half, y: 0, width: half, height: half),
-      ]
-      zip(artworks, quadrants).forEach { artwork, quadrant in
-        draw(artwork, in: quadrant)
+    return try drawn { canvas in
+      zip(artworks, areas(in: canvas, forArtworks: artworks.count)).forEach { artwork, area in
+        draw(artwork, in: area)
       }
     }
   }
 
-  private static func drawn(_ aDrawing: (NSRect) -> Void) -> KeyImage? {
-    guard let bitmap = NSBitmapImageRep(
-      bitmapDataPlanes: nil,
-      pixelsWide: side,
-      pixelsHigh: side,
-      bitsPerSample: 8,
-      samplesPerPixel: 4,
-      hasAlpha: true,
-      isPlanar: false,
-      colorSpaceName: .deviceRGB,
-      bytesPerRow: 0,
-      bitsPerPixel: 0
-    ) else {
-      return nil
+  private static func areas(in aCanvas: NSRect, forArtworks anArtworkCount: Int) -> [NSRect] {
+    guard anArtworkCount >= 4 else {
+      return [aCanvas]
     }
 
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-    NSGraphicsContext.current?.imageInterpolation = .high
-    aDrawing(NSRect(x: 0, y: 0, width: side, height: side))
-    NSGraphicsContext.restoreGraphicsState()
+    let half = aCanvas.width / 2
 
-    return bitmap
-      .representation(using: .png, properties: [:])
-      .map { png in
-        KeyImage(dataURI: "data:image/png;base64,\(png.base64EncodedString())")
-      }
+    return [
+      NSRect(x: 0, y: half, width: half, height: half),
+      NSRect(x: half, y: half, width: half, height: half),
+      NSRect(x: 0, y: 0, width: half, height: half),
+      NSRect(x: half, y: 0, width: half, height: half),
+    ]
+  }
+
+  private static func drawn(_ aDrawing: @escaping (NSRect) -> Void) throws -> KeyImage {
+    let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { canvas in
+      aDrawing(canvas)
+      return true
+    }
+
+    guard let tiff = image.tiffRepresentation,
+          let bitmap = NSBitmapImageRep(data: tiff),
+          let png = bitmap.representation(using: .png, properties: [:]) else {
+      throw UnreadableArtwork()
+    }
+
+    return KeyImage(dataURI: "data:image/png;base64,\(png.base64EncodedString())")
   }
 
   private static func draw(_ anArtwork: NSImage, in anArea: NSRect) {
@@ -82,6 +70,13 @@ struct KeyImage {
       width: croppedSize.width,
       height: croppedSize.height
     )
-    anArtwork.draw(in: anArea, from: croppedRegion, operation: .copy, fraction: 1)
+    anArtwork.draw(
+      in: anArea,
+      from: croppedRegion,
+      operation: .copy,
+      fraction: 1,
+      respectFlipped: true,
+      hints: [.interpolation: NSImageInterpolation.high.rawValue]
+    )
   }
 }

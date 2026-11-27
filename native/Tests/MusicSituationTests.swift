@@ -86,43 +86,51 @@ import Testing
     ]])
   }
 
-  @Test func includesTheCoverOfThePlayingTrack() {
+  @Test func includesTheCoverOfThePlayingTrack() throws {
+    let artwork = try Artworks.png(red: 1)
     let script = FakeMusicScript()
       .replying(to: "snapshot", with: Descriptors.snapshot("playing", track: "A1", favorited: false, artist: "Soda", album: "Signos"))
-      .replying(to: "artworkOfCurrentTrack", with: Descriptors.artwork(of: "A1", Artworks.png(red: 1)))
+      .replying(to: "artworkOfCurrentTrack", with: try Descriptors.artwork(of: "A1", artwork))
 
     music(script, running: true).reportSituation()
 
-    let track = plugin.lastEvent()["track"] as? NSDictionary
-    #expect((track?["artwork"] as? String)?.hasPrefix("data:image/png;base64,") == true)
+    #expect(plugin.events() == [[
+      "type": "playing",
+      "track": ["id": "A1", "favorited": false, "artist": "Soda", "album": "Signos", "artwork": try KeyImage.cover(from: artwork).dataURI],
+    ]])
   }
 
-  @Test func leavesOutTheCoverOfAnotherTrack() {
+  @Test func leavesOutTheCoverOfAnotherTrack() throws {
     let script = FakeMusicScript()
       .replying(to: "snapshot", with: Descriptors.snapshot("playing", track: "A1", favorited: false, artist: "Soda", album: "Signos"))
-      .replying(to: "artworkOfCurrentTrack", with: Descriptors.artwork(of: "B2", Artworks.png(red: 1)))
+      .replying(to: "artworkOfCurrentTrack", with: try Descriptors.artwork(of: "B2", try Artworks.png(red: 1)))
 
     music(script, running: true).reportSituation()
 
-    let track = plugin.lastEvent()["track"] as? NSDictionary
-    #expect(track?["artwork"] == nil)
+    #expect(plugin.events() == [[
+      "type": "playing",
+      "track": ["id": "A1", "favorited": false, "artist": "Soda", "album": "Signos"],
+    ]])
   }
 
-  @Test func leavesOutACoverThatIsNotAnImage() {
+  @Test func leavesOutACoverThatIsNotAnImage() throws {
     let script = FakeMusicScript()
       .replying(to: "snapshot", with: Descriptors.snapshot("playing", track: "A1", favorited: false, artist: "Soda", album: "Signos"))
-      .replying(to: "artworkOfCurrentTrack", with: Descriptors.artwork(of: "A1", Artworks.notAnImage))
+      .replying(to: "artworkOfCurrentTrack", with: try Descriptors.artwork(of: "A1", Artworks.notAnImage))
 
     music(script, running: true).reportSituation()
 
-    let track = plugin.lastEvent()["track"] as? NSDictionary
-    #expect(track?["artwork"] == nil)
+    #expect(plugin.events() == [[
+      "type": "playing",
+      "track": ["id": "A1", "favorited": false, "artist": "Soda", "album": "Signos"],
+    ]])
   }
 
-  @Test func fetchesTheCoverOnlyWhenTheTrackChanges() {
+  @Test func fetchesTheCoverOnlyWhenTheTrackChanges() throws {
+    let artwork = try Artworks.png(red: 1)
     let script = FakeMusicScript()
       .replying(to: "snapshot", with: Descriptors.snapshot("playing", track: "A1", favorited: false, artist: "Soda", album: "Signos"))
-      .replying(to: "artworkOfCurrentTrack", with: Descriptors.artwork(of: "A1", Artworks.png(red: 1)))
+      .replying(to: "artworkOfCurrentTrack", with: try Descriptors.artwork(of: "A1", artwork))
     let music = music(script, running: true)
     music.reportSituation()
 
@@ -130,11 +138,14 @@ import Testing
     music.reportSituation()
     _ = script
       .replying(to: "snapshot", with: Descriptors.snapshot("playing", track: "B2", favorited: false, artist: "Soda", album: "Signos"))
-      .replying(to: "artworkOfCurrentTrack", with: Descriptors.artwork(of: "B2", Artworks.png(red: 0.5)))
+      .replying(to: "artworkOfCurrentTrack", with: try Descriptors.artwork(of: "B2", try Artworks.png(red: 0.5)))
     music.reportSituation()
 
     #expect(script.callsTo("artworkOfCurrentTrack") == 2)
-    #expect(((plugin.events()[1]["track"] as? NSDictionary)?["artwork"] as? String) != nil)
+    #expect(plugin.events()[1] == [
+      "type": "paused",
+      "track": ["id": "A1", "favorited": true, "artist": "Soda", "album": "Signos", "artwork": try KeyImage.cover(from: artwork).dataURI],
+    ])
   }
 
   @Test func asksForAMissingCoverOnEveryCheck() {

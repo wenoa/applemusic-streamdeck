@@ -41,9 +41,18 @@ on artworkOfCurrentTrack(musicProcess)
 	end using terms from
 end artworkOfCurrentTrack
 
+-- With nothing loaded (just opened, or after stop) playpause does nothing: then the whole library plays shuffled.
 on togglePlayback(musicProcess)
 	using terms from application id "com.apple.Music"
-		tell musicProcess to playpause
+		tell musicProcess
+			if exists current track then
+				playpause
+			else
+				set shuffle enabled to true
+				set shuffle mode to songs
+				play library playlist 1
+			end if
+		end tell
 	end using terms from
 end togglePlayback
 

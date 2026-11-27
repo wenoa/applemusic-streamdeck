@@ -11,21 +11,18 @@ final class PlaylistLibrary {
   }
 
   func all() -> UserPlaylists {
-    guard let reply = try? script.call("listPlaylists", with: []),
-          let identifiers = reply.atIndex(1),
-          let names = reply.atIndex(2),
-          identifiers.numberOfItems > 0 else {
+    do {
+      let reply = try script.call("listPlaylists", with: [])
+
+      let identifiers = try reply.item(at: 1).items().map { identifier in try identifier.text() }
+      let names = try reply.item(at: 2).items().map { name in try name.text() }
+
+      return UserPlaylists(playlists: zip(identifiers, names).map { identifier, name in
+        UserPlaylist(identifier: identifier, name: name)
+      })
+    } catch {
       return UserPlaylists(playlists: [])
     }
-
-    return UserPlaylists(playlists: (1...identifiers.numberOfItems).compactMap { position in
-      guard let identifier = identifiers.atIndex(position)?.stringValue,
-            let name = names.atIndex(position)?.stringValue else {
-        return nil
-      }
-
-      return UserPlaylist(identifier: identifier, name: name)
-    })
   }
 
   func description(ofPlaylistIdentifiedBy aPlaylistIdentifier: String) -> PluginEvent {
@@ -36,12 +33,7 @@ final class PlaylistLibrary {
         NSAppleEventDescriptor(int32: Int32(Self.tracksExaminedForMosaic)),
       ])
 
-      guard let name = reply.atIndex(1)?.stringValue,
-            let artworks = reply.atIndex(2) else {
-        return UndescribedPlaylist(identifier: aPlaylistIdentifier)
-      }
-
-      return DescribedPlaylist(identifier: aPlaylistIdentifier, name: name, cover: cover(from: artworks))
+      return DescribedPlaylist(identifier: aPlaylistIdentifier, name: try reply.text(at: 1), cover: cover(from: try reply.item(at: 2)))
     } catch is MusicIsClosed {
       return UnavailablePlaylist(identifier: aPlaylistIdentifier)
     } catch {
@@ -50,12 +42,10 @@ final class PlaylistLibrary {
   }
 
   private func cover(from someArtworks: NSAppleEventDescriptor) -> PlaylistCover {
-    let artworksData = someArtworks.numberOfItems == 0 ? [] : (1...someArtworks.numberOfItems).compactMap { position in
-      someArtworks.atIndex(position)?.data
+    do {
+      return MosaicPlaylistCover(image: try KeyImage.mosaic(from: someArtworks.items().map { artwork in artwork.data }))
+    } catch {
+      return MissingPlaylistCover()
     }
-
-    return KeyImage
-      .mosaic(from: artworksData)
-      .map { mosaic -> PlaylistCover in MosaicPlaylistCover(image: mosaic) } ?? MissingPlaylistCover()
   }
 }

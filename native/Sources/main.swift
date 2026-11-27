@@ -6,7 +6,9 @@ do {
   let music = try Music.reporting(to: plugin)
   let commands = PluginCommandRegistry()
 
-  MusicWatcher(music: music, application: InstalledMusicApplication()).startWatching()
+  let watcher = MusicWatcher(music: music)
+
+  watcher.startWatching()
   plugin.listen { message in
     commands
       .command(from: message)

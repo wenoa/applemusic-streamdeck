@@ -5,14 +5,14 @@ import Testing
 @Suite struct MusicPlaylistTests {
   let plugin = FakePlugin()
 
-  func execute(_ message: [String: Any], on script: FakeMusicScript, running: Bool) {
+  func execute(_ message: String, on script: FakeMusicScript, running: Bool) {
     PluginCommandRegistry()
-      .command(from: message)
+      .command(from: Data(message.utf8))
       .execute(on: Music.controlling(script, through: FakeMusicApplication(isRunning: running), reportingTo: plugin))
   }
 
-  func description(name: String, artworks: [Data]) -> NSAppleEventDescriptor {
-    Descriptors.list([Descriptors.text(name), Descriptors.list(artworks.map(Descriptors.data))])
+  func description(name: String, artworks: [Data]) throws -> NSAppleEventDescriptor {
+    Descriptors.list([Descriptors.text(name), Descriptors.list(try artworks.map(Descriptors.data))])
   }
 
   @Test func listsThePlaylists() {
@@ -21,7 +21,7 @@ import Testing
       Descriptors.list([Descriptors.text("Work"), Descriptors.text("Road")]),
     ]))
 
-    execute(["command": "listPlaylists"], on: script, running: true)
+    execute(#"{"command": "listPlaylists"}"#, on: script, running: true)
 
     #expect(plugin.events() == [[
       "type": "playlists",
@@ -38,7 +38,7 @@ import Testing
       Descriptors.list([Descriptors.text("Work")]),
     ]))
 
-    execute(["command": "listPlaylists"], on: script, running: true)
+    execute(#"{"command": "listPlaylists"}"#, on: script, running: true)
 
     #expect(plugin.events() == [["type": "playlists", "playlists": [["id": "26C1", "name": "Work"]]]])
   }
@@ -46,7 +46,7 @@ import Testing
   @Test func listsNoPlaylistsWhenMusicHasNone() {
     let script = FakeMusicScript().replying(to: "listPlaylists", with: Descriptors.list([Descriptors.list([]), Descriptors.list([])]))
 
-    execute(["command": "listPlaylists"], on: script, running: true)
+    execute(#"{"command": "listPlaylists"}"#, on: script, running: true)
 
     #expect(plugin.events() == [["type": "playlists", "playlists": []]])
   }
@@ -54,7 +54,7 @@ import Testing
   @Test func listsNoPlaylistsWhenMusicIsClosed() {
     let script = FakeMusicScript()
 
-    execute(["command": "listPlaylists"], on: script, running: false)
+    execute(#"{"command": "listPlaylists"}"#, on: script, running: false)
 
     #expect(plugin.events() == [["type": "playlists", "playlists": []]])
     #expect(script.handlersCalled() == [])
@@ -63,7 +63,7 @@ import Testing
   @Test func listsNoPlaylistsWhenMusicFailsToListThem() {
     let script = FakeMusicScript().failing("listPlaylists", with: AppleScriptFailure(number: -1728, message: "no playlists"))
 
-    execute(["command": "listPlaylists"], on: script, running: true)
+    execute(#"{"command": "listPlaylists"}"#, on: script, running: true)
 
     #expect(plugin.events() == [["type": "playlists", "playlists": []]])
   }
@@ -71,81 +71,60 @@ import Testing
   @Test func reportsAPlaylistUnavailableWhenMusicIsClosed() {
     let script = FakeMusicScript()
 
-    execute(["command": "describePlaylist", "playlist": "26C1"], on: script, running: false)
+    execute(#"{"command": "describePlaylist", "playlist": "26C1"}"#, on: script, running: false)
 
     #expect(plugin.events() == [["type": "playlistUnavailable", "id": "26C1"]])
     #expect(script.handlersCalled() == [])
   }
 
-  @Test func asksForTheArtworksOfTheMosaic() {
+  @Test func asksForTheArtworksOfTheMosaic() throws {
     let script = FakeMusicScript()
 
-    execute(["command": "describePlaylist", "playlist": "26C1"], on: script, running: true)
+    execute(#"{"command": "describePlaylist", "playlist": "26C1"}"#, on: script, running: true)
 
-    let arguments = script.argumentsOfLastCall(to: "describePlaylist")
-    #expect(arguments.first?.stringValue == "26C1")
-    #expect(arguments.dropFirst().map { argument in argument.int32Value } == [4, 50])
+    let arguments = script.arguments(ofCallsTo: "describePlaylist")
+    #expect(try arguments.map { argumentsOfCall in try argumentsOfCall[0].text() } == ["26C1"])
+    #expect(arguments.map { argumentsOfCall in argumentsOfCall.dropFirst().map { argument in argument.int32Value } } == [[4, 50]])
   }
 
-  @Test(arguments: [1, 3, 4]) func describesThePlaylistWithItsCover(artworks: Int) {
-    let script = FakeMusicScript().replying(
-      to: "describePlaylist",
-      with: description(name: "Work", artworks: (0..<artworks).map { position in Artworks.png(red: CGFloat(position) / 4) })
-    )
+  @Test(arguments: [1, 3, 4]) func describesThePlaylistWithItsCover(artworks: Int) throws {
+    let artworks = try (0..<artworks).map { position in try Artworks.png(red: CGFloat(position) / 4) }
+    let script = FakeMusicScript().replying(to: "describePlaylist", with: try description(name: "Work", artworks: artworks))
 
-    execute(["command": "describePlaylist", "playlist": "26C1"], on: script, running: true)
+    execute(#"{"command": "describePlaylist", "playlist": "26C1"}"#, on: script, running: true)
 
-    let playlist = plugin.lastEvent()["playlist"] as? NSDictionary
-    #expect(plugin.lastEvent()["type"] as? String == "playlist")
-    #expect(playlist?["id"] as? String == "26C1")
-    #expect(playlist?["name"] as? String == "Work")
-    #expect((playlist?["artwork"] as? String)?.hasPrefix("data:image/png;base64,") == true)
+    #expect(plugin.events() == [[
+      "type": "playlist",
+      "playlist": ["id": "26C1", "name": "Work", "artwork": try KeyImage.mosaic(from: artworks).dataURI],
+    ]])
   }
 
-  func redsOfTheQuadrantsOfTheCover() -> [Int] {
-    let artwork = ((plugin.lastEvent()["playlist"] as? NSDictionary)?["artwork"] as? String) ?? ""
-    let png = Data(base64Encoded: String(artwork.dropFirst("data:image/png;base64,".count))) ?? Data()
-    let cover = NSBitmapImageRep(data: png)
+  static let quadrants = [(x: 36, y: 36), (x: 108, y: 36), (x: 36, y: 108), (x: 108, y: 108)]
 
-    return [(36, 36), (108, 36), (36, 108), (108, 108)].map { x, y in
-      Int(((cover?.colorAt(x: x, y: y)?.redComponent ?? -1) * 4).rounded())
-    }
+  @Test func coversThePlaylistWithAMosaicOfItsFirstFourArtworks() throws {
+    let mosaic = try KeyImage.mosaic(from: [1, 0.75, 0.5, 0.25].map { red in try Artworks.png(red: red) })
+
+    #expect(try Artworks.reds(of: mosaic, at: Self.quadrants) == [4, 3, 2, 1])
   }
 
-  @Test func coversThePlaylistWithAMosaicOfItsFirstFourArtworks() {
-    let script = FakeMusicScript().replying(
-      to: "describePlaylist",
-      with: description(name: "Work", artworks: [1, 0.75, 0.5, 0.25].map { red in Artworks.png(red: red) })
-    )
+  @Test func coversThePlaylistWithItsFirstArtworkWhenItHasLessThanFour() throws {
+    let mosaic = try KeyImage.mosaic(from: [1, 0.75, 0.5].map { red in try Artworks.png(red: red) })
 
-    execute(["command": "describePlaylist", "playlist": "26C1"], on: script, running: true)
-
-    #expect(redsOfTheQuadrantsOfTheCover() == [4, 3, 2, 1])
+    #expect(try Artworks.reds(of: mosaic, at: Self.quadrants) == [4, 4, 4, 4])
   }
 
-  @Test func coversThePlaylistWithItsFirstArtworkWhenItHasLessThanFour() {
-    let script = FakeMusicScript().replying(
-      to: "describePlaylist",
-      with: description(name: "Work", artworks: [1, 0.75, 0.5].map { red in Artworks.png(red: red) })
-    )
+  @Test func describesThePlaylistByNameWhenItHasNoCover() throws {
+    let script = FakeMusicScript().replying(to: "describePlaylist", with: try description(name: "Work", artworks: [Artworks.notAnImage]))
 
-    execute(["command": "describePlaylist", "playlist": "26C1"], on: script, running: true)
-
-    #expect(redsOfTheQuadrantsOfTheCover() == [4, 4, 4, 4])
-  }
-
-  @Test func describesThePlaylistByNameWhenItHasNoCover() {
-    let script = FakeMusicScript().replying(to: "describePlaylist", with: description(name: "Work", artworks: [Artworks.notAnImage]))
-
-    execute(["command": "describePlaylist", "playlist": "26C1"], on: script, running: true)
+    execute(#"{"command": "describePlaylist", "playlist": "26C1"}"#, on: script, running: true)
 
     #expect(plugin.events() == [["type": "playlist", "playlist": ["id": "26C1", "name": "Work"]]])
   }
 
-  @Test func describesThePlaylistByNameWhenItHasNoTracks() {
-    let script = FakeMusicScript().replying(to: "describePlaylist", with: description(name: "Work", artworks: []))
+  @Test func describesThePlaylistByNameWhenItHasNoTracks() throws {
+    let script = FakeMusicScript().replying(to: "describePlaylist", with: try description(name: "Work", artworks: []))
 
-    execute(["command": "describePlaylist", "playlist": "26C1"], on: script, running: true)
+    execute(#"{"command": "describePlaylist", "playlist": "26C1"}"#, on: script, running: true)
 
     #expect(plugin.events() == [["type": "playlist", "playlist": ["id": "26C1", "name": "Work"]]])
   }
@@ -153,7 +132,7 @@ import Testing
   @Test func identifiesThePlaylistWhenMusicCanNotDescribeIt() {
     let script = FakeMusicScript().failing("describePlaylist", with: AppleScriptFailure(number: -1728, message: "no playlist"))
 
-    execute(["command": "describePlaylist", "playlist": "26C1"], on: script, running: true)
+    execute(#"{"command": "describePlaylist", "playlist": "26C1"}"#, on: script, running: true)
 
     #expect(plugin.events() == [["type": "playlist", "playlist": ["id": "26C1"]]])
   }

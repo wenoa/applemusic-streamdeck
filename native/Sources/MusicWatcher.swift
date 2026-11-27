@@ -1,32 +1,28 @@
 import AppKit
+import Combine
 
+// Music's situation is checked on every change of its player and every time an application launches or quits:
+// Music only reports it when it changed.
 final class MusicWatcher {
   // Music announces every track and playback change with this undocumented distributed notification.
   private static let playerInformation = Notification.Name("com.apple.Music.playerInfo")
 
   private let music: Music
-  private let application: InstalledMusicApplication
+  private var subscriptions: [AnyCancellable] = []
 
-  init(music aMusic: Music, application anApplication: InstalledMusicApplication) {
+  init(music aMusic: Music) {
     self.music = aMusic
-    self.application = anApplication
   }
 
   func startWatching() {
-    DistributedNotificationCenter.default().addObserver(
-      forName: MusicWatcher.playerInformation,
-      object: nil,
-      queue: .main
-    ) { _ in
-      self.music.reportSituation()
-    }
-
-    [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification].forEach { name in
-      NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { notification in
-        if self.application.isSubject(of: notification) {
-          self.music.reportSituation()
-        }
-      }
+    subscriptions = [
+      DistributedNotificationCenter.default().publisher(for: Self.playerInformation),
+      NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification),
+      NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification),
+    ].map { notifications in
+      notifications
+        .receive(on: RunLoop.main)
+        .sink { _ in self.music.reportSituation() }
     }
   }
 }

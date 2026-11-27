@@ -11,7 +11,9 @@ protocol MusicApplication {
 
 struct InstalledMusicApplication: MusicApplication {
   private static let bundleIdentifier = "com.apple.Music"
-  private static let automationSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!
+  // Music is a system application: it's always there.
+  private static let application = URL(fileURLWithPath: "/System/Applications/Music.app")
+  private static let automationSettings = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
 
   // AppleScript addresses a process by its serial number; the conversion fails once the process is gone.
   func runningProcess() throws -> NSAppleEventDescriptor {
@@ -28,18 +30,14 @@ struct InstalledMusicApplication: MusicApplication {
   }
 
   func open() {
-    NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.bundleIdentifier).map { application in
-      NSWorkspace.shared.openApplication(at: application, configuration: NSWorkspace.OpenConfiguration())
-    }
+    NSWorkspace.shared.openApplication(at: Self.application, configuration: NSWorkspace.OpenConfiguration())
   }
 
   func revealAutomationPermission() {
-    NSWorkspace.shared.open(Self.automationSettings)
-  }
-
-  func isSubject(of aWorkspaceNotification: Notification) -> Bool {
-    let application = aWorkspaceNotification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-
-    return application?.bundleIdentifier == Self.bundleIdentifier
+    do {
+      try Process.run(URL(fileURLWithPath: "/usr/bin/open"), arguments: [Self.automationSettings])
+    } catch {
+      // Nothing else can show the pane: the key keeps showing "no access".
+    }
   }
 }

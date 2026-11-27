@@ -10,6 +10,56 @@ struct AppleScriptFailure: Error {
   }
 }
 
+struct UnexpectedReply: Error {
+}
+
+struct AppleScriptUnavailable: Error {
+}
+
+// What AppleScript replies, read as values. NSAppleEventDescriptor answers with optionals, which end here: an item
+// that's missing, or a text or flag of another kind, is an UnexpectedReply.
+extension NSAppleEventDescriptor {
+  func descriptor() throws -> UnsafePointer<AEDesc> {
+    guard let descriptor = aeDesc else {
+      throw UnexpectedReply()
+    }
+
+    return descriptor
+  }
+
+  func item(at aPosition: Int) throws -> NSAppleEventDescriptor {
+    guard let item = atIndex(aPosition) else {
+      throw UnexpectedReply()
+    }
+
+    return item
+  }
+
+  func text() throws -> String {
+    guard let text = stringValue else {
+      throw UnexpectedReply()
+    }
+
+    return text
+  }
+
+  func text(at aPosition: Int) throws -> String {
+    try item(at: aPosition).text()
+  }
+
+  func flag() throws -> Bool {
+    guard let flag = coerce(toDescriptorType: typeBoolean) else {
+      throw UnexpectedReply()
+    }
+
+    return flag.booleanValue
+  }
+
+  func items() throws -> [NSAppleEventDescriptor] {
+    try (0..<numberOfItems).map { offset in try item(at: offset + 1) }
+  }
+}
+
 protocol AppleScriptHandlers {
   func call(_ aHandlerName: String, with someArguments: [NSAppleEventDescriptor]) throws -> NSAppleEventDescriptor
 }
@@ -33,29 +83,37 @@ final class AppleScriptLibrary: MusicScript {
   }
 
   static func compiled(from aSource: String) throws -> AppleScriptLibrary {
-    let appleScript = OSALanguage(forName: "AppleScript")!.sharedLanguageInstance()
-    var source = NSAppleEventDescriptor(string: aSource).aeDesc!.pointee
+    guard let language = OSALanguage(forName: "AppleScript") else {
+      throw AppleScriptUnavailable()
+    }
+
+    let appleScript = language.sharedLanguageInstance()
+    var source = try NSAppleEventDescriptor(string: aSource).descriptor().pointee
     var script = OSAID(kOSANullScript)
 
     guard OSACompile(appleScript.componentInstance, &source, Int32(kOSAModeCompileIntoContext), &script) == noErr else {
-      throw failure(in: appleScript)
+      throw try failure(in: appleScript)
     }
 
     return AppleScriptLibrary(appleScript: appleScript, script: script)
   }
 
-  private static func failure(in anAppleScript: OSALanguageInstance) -> AppleScriptFailure {
-    AppleScriptFailure(
-      number: Int(errorDetail(OSType(kOSAErrorNumber), as: typeSInt32, in: anAppleScript)?.int32Value ?? 0),
-      message: errorDetail(OSType(kOSAErrorMessage), as: typeUTF8Text, in: anAppleScript)?.stringValue ?? "Unknown AppleScript failure"
-    )
+  // The number is what tells the failures apart (permission denied, Music gone); the message only explains it.
+  private static func failure(in anAppleScript: OSALanguageInstance) throws -> AppleScriptFailure {
+    let number = Int(try errorDetail(OSType(kOSAErrorNumber), as: typeSInt32, in: anAppleScript).int32Value)
+
+    do {
+      return AppleScriptFailure(number: number, message: try errorDetail(OSType(kOSAErrorMessage), as: typeUTF8Text, in: anAppleScript).text())
+    } catch {
+      return AppleScriptFailure(number: number, message: "AppleScript error \(number)")
+    }
   }
 
-  private static func errorDetail(_ aSelector: OSType, as aType: DescType, in anAppleScript: OSALanguageInstance) -> NSAppleEventDescriptor? {
+  private static func errorDetail(_ aSelector: OSType, as aType: DescType, in anAppleScript: OSALanguageInstance) throws -> NSAppleEventDescriptor {
     var detail = AEDesc()
 
     guard OSAScriptError(anAppleScript.componentInstance, aSelector, aType, &detail) == noErr else {
-      return nil
+      throw UnexpectedReply()
     }
 
     return NSAppleEventDescriptor(aeDescNoCopy: &detail)
@@ -66,8 +124,8 @@ final class AppleScriptLibrary: MusicScript {
     let event = subroutineEvent(calling: aHandlerName, with: [aMusicProcess] + someArguments)
     var result = OSAID(kOSANullScript)
 
-    guard OSAExecuteEvent(appleScript.componentInstance, event.aeDesc!, script, Int32(kOSAModeDontReconnect), &result) == noErr else {
-      throw Self.failure(in: appleScript)
+    guard OSAExecuteEvent(appleScript.componentInstance, try event.descriptor(), script, Int32(kOSAModeDontReconnect), &result) == noErr else {
+      throw try Self.failure(in: appleScript)
     }
     guard result != kOSANullScript else {
       return NSAppleEventDescriptor.null()
@@ -76,7 +134,7 @@ final class AppleScriptLibrary: MusicScript {
 
     var reply = AEDesc()
     guard OSACoerceToDesc(appleScript.componentInstance, result, typeWildCard, Int32(kOSAModeNull), &reply) == noErr else {
-      throw Self.failure(in: appleScript)
+      throw try Self.failure(in: appleScript)
     }
 
     return NSAppleEventDescriptor(aeDescNoCopy: &reply)

@@ -3,9 +3,9 @@ import AppKit
 
 final class FakeMusicScript: MusicScript {
   private var replies: [String: NSAppleEventDescriptor] = [:]
-  private var failures: [String: AppleScriptFailure] = [:]
+  // What happens to a handler before it replies: it fails, or Music quits during it.
+  private var interruptions: [String: () throws -> Void] = [:]
   private var calls: [(handler: String, arguments: [NSAppleEventDescriptor])] = []
-  private var quitting: (application: FakeMusicApplication, handler: String)?
 
   func replying(to handlerName: String, with reply: NSAppleEventDescriptor) -> FakeMusicScript {
     replies[handlerName] = reply
@@ -14,14 +14,19 @@ final class FakeMusicScript: MusicScript {
   }
 
   func failing(_ handlerName: String, with failure: AppleScriptFailure) -> FakeMusicScript {
-    failures[handlerName] = failure
+    interruptions[handlerName] = { throw failure }
 
     return self
   }
 
   // Music quits between two of the Apple Events of that handler, the next time it runs.
   func quittingMusic(_ application: FakeMusicApplication, during handlerName: String) -> FakeMusicScript {
-    quitting = (application: application, handler: handlerName)
+    // Like AppleScript: the events left in the handler fail, because the process they are addressed to quit.
+    interruptions[handlerName] = { [unowned self] in
+      interruptions[handlerName] = {}
+      application.quit()
+      throw AppleScriptFailure(number: -609, message: "Connection is invalid.")
+    }
 
     return self
   }
@@ -33,18 +38,9 @@ final class FakeMusicScript: MusicScript {
       throw AppleScriptFailure(number: -600, message: "Application isn't running.")
     }
 
-    // Like AppleScript: the events left in the handler fail, because the process they are addressed to quit.
-    if let quitting, quitting.handler == handlerName {
-      self.quitting = nil
-      quitting.application.quit()
-      throw AppleScriptFailure(number: -609, message: "Connection is invalid.")
-    }
+    try interruptions[handlerName, default: {}]()
 
-    if let failure = failures[handlerName] {
-      throw failure
-    }
-
-    return replies[handlerName] ?? NSAppleEventDescriptor.null()
+    return replies[handlerName, default: NSAppleEventDescriptor.null()]
   }
 
   func callsTo(_ handlerName: String) -> Int {
@@ -55,8 +51,10 @@ final class FakeMusicScript: MusicScript {
     calls.map { call in call.handler }
   }
 
-  func argumentsOfLastCall(to handlerName: String) -> [NSAppleEventDescriptor] {
-    calls.last { call in call.handler == handlerName }?.arguments ?? []
+  func arguments(ofCallsTo handlerName: String) -> [[NSAppleEventDescriptor]] {
+    calls
+      .filter { call in call.handler == handlerName }
+      .map { call in call.arguments }
   }
 }
 
@@ -93,11 +91,11 @@ final class FakeMusicApplication: MusicApplication {
 }
 
 final class FakePlugin: PluginConnection {
-  private(set) var sentEvents: [String] = []
+  private var reportedEvents: [NSDictionary] = []
   private(set) var logs: [String] = []
 
-  func send(_ serializedEvent: String) {
-    sentEvents.append(serializedEvent)
+  func report(_ anEvent: PluginEvent) {
+    reportedEvents.append(NSDictionary(dictionary: anEvent.event()))
   }
 
   func log(_ message: String) {
@@ -105,13 +103,7 @@ final class FakePlugin: PluginConnection {
   }
 
   func events() -> [NSDictionary] {
-    sentEvents.compactMap { event in
-      (try? JSONSerialization.jsonObject(with: Data(event.utf8))) as? NSDictionary
-    }
-  }
-
-  func lastEvent() -> NSDictionary {
-    events().last ?? [:]
+    reportedEvents
   }
 }
 
@@ -133,40 +125,54 @@ enum Descriptors {
     NSAppleEventDescriptor(boolean: boolean)
   }
 
-  static func data(_ data: Data) -> NSAppleEventDescriptor {
-    NSAppleEventDescriptor(descriptorType: 0x7464_7461, data: data)!
+  static func data(_ data: Data) throws -> NSAppleEventDescriptor {
+    guard let descriptor = NSAppleEventDescriptor(descriptorType: typeData, data: data) else {
+      throw UnexpectedReply()
+    }
+
+    return descriptor
   }
 
   static func snapshot(_ state: String, track: String, favorited: Bool, artist: String, album: String) -> NSAppleEventDescriptor {
     list([text(state), text(track), boolean(favorited), text(artist), text(album)])
   }
 
-  static func artwork(of track: String, _ artwork: Data) -> NSAppleEventDescriptor {
-    list([text(track), data(artwork)])
+  static func artwork(of track: String, _ artwork: Data) throws -> NSAppleEventDescriptor {
+    list([text(track), try data(artwork)])
   }
 }
 
 enum Artworks {
-  static func png(red: CGFloat) -> Data {
-    let bitmap = NSBitmapImageRep(
-      bitmapDataPlanes: nil,
-      pixelsWide: 4,
-      pixelsHigh: 4,
-      bitsPerSample: 8,
-      samplesPerPixel: 4,
-      hasAlpha: true,
-      isPlanar: false,
-      colorSpaceName: .deviceRGB,
-      bytesPerRow: 0,
-      bitsPerPixel: 0
-    )!
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-    NSColor(deviceRed: red, green: 0, blue: 1 - red, alpha: 1).setFill()
-    NSRect(x: 0, y: 0, width: 4, height: 4).fill()
-    NSGraphicsContext.restoreGraphicsState()
+  // A 4x4 image of that red, with the blue that's left.
+  static func png(red: CGFloat) throws -> Data {
+    let image = NSImage(size: NSSize(width: 4, height: 4), flipped: false) { canvas in
+      NSColor(deviceRed: red, green: 0, blue: 1 - red, alpha: 1).setFill()
+      canvas.fill()
+      return true
+    }
 
-    return bitmap.representation(using: .png, properties: [:])!
+    guard let tiff = image.tiffRepresentation,
+          let bitmap = NSBitmapImageRep(data: tiff),
+          let png = bitmap.representation(using: .png, properties: [:]) else {
+      throw UnreadableArtwork()
+    }
+
+    return png
+  }
+
+  // The red of the image at each point, from 0 to 4.
+  static func reds(of anImage: KeyImage, at somePoints: [(x: Int, y: Int)]) throws -> [Int] {
+    guard let png = Data(base64Encoded: String(anImage.dataURI.dropFirst("data:image/png;base64,".count))),
+          let bitmap = NSBitmapImageRep(data: png) else {
+      throw UnreadableArtwork()
+    }
+
+    return somePoints.map { point in
+      var pixel = [Int](repeating: 0, count: 4)
+      bitmap.getPixel(&pixel, atX: point.x, y: point.y)
+
+      return Int((Double(pixel[0]) / 255 * 4).rounded())
+    }
   }
 
   static let notAnImage = Data("not an image".utf8)

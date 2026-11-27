@@ -16,18 +16,17 @@ final class CurrentTrackArtwork {
   }
 
   private func fetchedArtwork(ofTrackIdentifiedBy aTrackIdentifier: String) -> TrackArtwork {
-    guard let reply = try? script.call("artworkOfCurrentTrack", with: []),
-          let artworkTrackIdentifier = reply.atIndex(1)?.stringValue,
-          let artworkData = reply.atIndex(2)?.data,
-          let image = KeyImage.cover(from: artworkData) else {
+    do {
+      let reply = try script.call("artworkOfCurrentTrack", with: [])
+
+      // The track may have changed between the snapshot and this request.
+      guard try reply.text(at: 1) == aTrackIdentifier else {
+        return MissingTrackArtwork()
+      }
+
+      return FoundTrackArtwork(trackIdentifier: aTrackIdentifier, image: try KeyImage.cover(from: try reply.item(at: 2).data))
+    } catch {
       return MissingTrackArtwork()
     }
-
-    // The track may have changed between the snapshot and this request.
-    guard artworkTrackIdentifier == aTrackIdentifier else {
-      return MissingTrackArtwork()
-    }
-
-    return FoundTrackArtwork(trackIdentifier: aTrackIdentifier, image: image)
   }
 }

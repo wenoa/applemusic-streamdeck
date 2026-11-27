@@ -13,7 +13,7 @@ final class SituationOfMusic {
 
   func current() -> Situation {
     do {
-      return situation(from: try script.call("snapshot", with: []))
+      return try situation(from: try script.call("snapshot", with: []))
     } catch is MusicIsClosed {
       return ClosedMusic()
     } catch let failure as AppleScriptFailure where failure.isPermissionDenial {
@@ -24,28 +24,25 @@ final class SituationOfMusic {
     }
   }
 
-  private func situation(from aSnapshot: NSAppleEventDescriptor) -> Situation {
-    let situationsWithTrack: [String: (Track) -> Situation] = [
-      "playing": PlayingPlayer.init,
-      "paused": PausedPlayer.init,
+  // The snapshot starts with the state of the player; "playing" and "paused" follow it with their track.
+  private func situation(from aSnapshot: NSAppleEventDescriptor) throws -> Situation {
+    let situations: [String: () throws -> Situation] = [
+      "playing": { PlayingPlayer(track: try self.track(in: aSnapshot)) },
+      "paused": { PausedPlayer(track: try self.track(in: aSnapshot)) },
     ]
 
-    guard aSnapshot.numberOfItems == 5,
-          let state = aSnapshot.atIndex(1)?.stringValue,
-          let trackIdentifier = aSnapshot.atIndex(2)?.stringValue,
-          let favorited = aSnapshot.atIndex(3)?.booleanValue,
-          let artist = aSnapshot.atIndex(4)?.stringValue,
-          let album = aSnapshot.atIndex(5)?.stringValue,
-          let situationWithTrack = situationsWithTrack[state] else {
-      return StoppedPlayer()
-    }
+    return try situations[try aSnapshot.text(at: 1), default: { StoppedPlayer() }]()
+  }
 
-    return situationWithTrack(Track(
+  private func track(in aSnapshot: NSAppleEventDescriptor) throws -> Track {
+    let trackIdentifier = try aSnapshot.text(at: 2)
+
+    return Track(
       identifier: trackIdentifier,
-      favorited: favorited,
-      artist: artist,
-      album: album,
+      favorited: try aSnapshot.item(at: 3).flag(),
+      artist: try aSnapshot.text(at: 4),
+      album: try aSnapshot.text(at: 5),
       artwork: currentTrackArtwork.artwork(ofTrackIdentifiedBy: trackIdentifier)
-    ))
+    )
   }
 }
