@@ -1,6 +1,6 @@
 {
   "Name": "Controls for Apple Music",
-  "Description": "See the cover of the playing track, play and pause, favorite tracks, skip tracks, change the volume and play your playlists in Apple Music.",
+  "Description": "See the cover of the playing track, play and pause, favorite tracks, skip tracks, turn shuffle and repeat on, change the volume and play your playlists in Apple Music.",
   "Category": "Controls for Apple Music",
   "studio.wenoa.applemusic.now-playing": {
     "Name": "Now Playing",
@@ -25,5 +25,13 @@
   "studio.wenoa.applemusic.playlist": {
     "Name": "Playlist",
     "Tooltip": "Plays one of your playlists"
+  },
+  "studio.wenoa.applemusic.shuffle": {
+    "Name": "Shuffle",
+    "Tooltip": "Shows whether shuffle is on; press to turn it on or off"
+  },
+  "studio.wenoa.applemusic.repeat": {
+    "Name": "Repeat",
+    "Tooltip": "Shows the repeat mode; press to switch between off, all and one"
   }
 }

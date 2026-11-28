@@ -115,6 +115,8 @@ describe("AppleMusicActions", () => {
       "studio.wenoa.applemusic.next-track",
       "studio.wenoa.applemusic.volume",
       "studio.wenoa.applemusic.playlist",
+      "studio.wenoa.applemusic.shuffle",
+      "studio.wenoa.applemusic.repeat",
     ]);
   });
 });

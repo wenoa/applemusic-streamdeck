@@ -41,6 +41,18 @@ struct ToggleFavoriteCommand: PluginCommand {
   }
 }
 
+struct ToggleShuffleCommand: PluginCommand {
+  func execute(on aMusic: Music) {
+    aMusic.toggleShuffle()
+  }
+}
+
+struct ChangeRepeatCommand: PluginCommand {
+  func execute(on aMusic: Music) {
+    aMusic.changeRepeat()
+  }
+}
+
 struct ChangeVolumeCommand: PluginCommand {
   let percentagePoints: Int
 
@@ -94,6 +106,8 @@ struct PluginCommandRegistry {
     "skipToNextTrack": SkipToNextTrackCommand.self,
     "returnToPreviousTrack": ReturnToPreviousTrackCommand.self,
     "toggleFavorite": ToggleFavoriteCommand.self,
+    "toggleShuffle": ToggleShuffleCommand.self,
+    "changeRepeat": ChangeRepeatCommand.self,
     "changeVolume": ChangeVolumeCommand.self,
     "playPlaylist": PlayPlaylistCommand.self,
     "listPlaylists": ListPlaylistsCommand.self,

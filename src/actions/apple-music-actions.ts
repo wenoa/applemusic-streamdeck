@@ -8,6 +8,8 @@ import { NowPlayingAction } from "./now-playing";
 import { PlaylistAction } from "./playlist";
 import { PreviousTrackAction } from "./previous-track";
 import type { PropertyInspector } from "./property-inspector";
+import { RepeatAction } from "./repeat";
+import { ShuffleAction } from "./shuffle";
 import { VolumeAction } from "./volume";
 
 export class AppleMusicActions {
@@ -27,6 +29,8 @@ export class AppleMusicActions {
       NextTrackAction.connectedTo(this.music, this.images),
       VolumeAction.connectedTo(this.music, this.images),
       PlaylistAction.connectedTo(this.music, this.images, this.propertyInspector),
+      ShuffleAction.connectedTo(this.music, this.images),
+      RepeatAction.connectedTo(this.music, this.images),
     ].forEach(aClosure);
   }
 }

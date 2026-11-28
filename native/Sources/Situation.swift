@@ -14,30 +14,43 @@ struct UnauthorizedMusic: Situation {
 }
 
 struct StoppedPlayer: Situation {
+  let modes: PlaybackModes
+
   func event() -> [String: Any] {
-    ["type": "stopped"]
+    modes.describe(["type": "stopped"])
   }
 }
 
 struct PausedPlayer: Situation {
+  let modes: PlaybackModes
   let track: Track
 
   func event() -> [String: Any] {
-    [
+    modes.describe([
       "type": "paused",
       "track": track.description(),
-    ]
+    ])
   }
 }
 
 struct PlayingPlayer: Situation {
+  let modes: PlaybackModes
   let track: Track
 
   func event() -> [String: Any] {
-    [
+    modes.describe([
       "type": "playing",
       "track": track.description(),
-    ]
+    ])
+  }
+}
+
+struct PlaybackModes {
+  let shuffle: Bool
+  let repetition: String
+
+  func describe(_ anEvent: [String: Any]) -> [String: Any] {
+    anEvent.merging(["shuffle": shuffle, "repeat": repetition]) { described, _ in described }
   }
 }
 

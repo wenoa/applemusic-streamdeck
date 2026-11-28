@@ -4,6 +4,8 @@ import { NextTrackAction } from "../../src/actions/next-track";
 import { NowPlayingAction } from "../../src/actions/now-playing";
 import { PlaylistAction } from "../../src/actions/playlist";
 import { PreviousTrackAction } from "../../src/actions/previous-track";
+import { RepeatAction } from "../../src/actions/repeat";
+import { ShuffleAction } from "../../src/actions/shuffle";
 import { VolumeAction } from "../../src/actions/volume";
 import { EnglishCaptions } from "../../src/images/captions";
 import { KeyImages } from "../../src/images/key-images";
@@ -53,5 +55,15 @@ export const musicActions: MusicActionExample[] = [
       playlist: "26C1DEB09689BE33",
       playlistName: "Work",
     },
+  },
+  {
+    name: "ShuffleAction",
+    actionFor: music => ShuffleAction.connectedTo(music, images),
+    settings: {},
+  },
+  {
+    name: "RepeatAction",
+    actionFor: music => RepeatAction.connectedTo(music, images),
+    settings: {},
   },
 ];

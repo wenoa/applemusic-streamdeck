@@ -102,6 +102,29 @@ export class KeyImages {
     return this.framed(`<path d="${HEART}" fill="none" stroke="${DIMMED}" stroke-width="8"/>`);
   }
 
+  shuffleOn() {
+    return this.framed(this.shuffleArrows(FOREGROUND));
+  }
+
+  shuffleOff() {
+    return this.framed(this.shuffleArrows(DIMMED));
+  }
+
+  repeatOff() {
+    return this.framed(this.repeatArrows(DIMMED));
+  }
+
+  repeatAll() {
+    return this.framed(this.repeatArrows(FOREGROUND));
+  }
+
+  repeatOne() {
+    return this.framed(`
+      ${this.repeatArrows(FOREGROUND)}
+      <text x="72" y="83" text-anchor="middle" font-family="${FONT}" font-size="30" font-weight="700" fill="${FOREGROUND}">1</text>
+    `);
+  }
+
   volumeChange(aCaption: string) {
     return this.framed(`
       ${this.speaker()}
@@ -139,6 +162,24 @@ export class KeyImages {
       <path d="M40 40 H54 L74 24 V84 L54 68 H40 Z" fill="${FOREGROUND}" stroke="${FOREGROUND}" stroke-width="4" stroke-linejoin="round"/>
       <path d="M86 40 Q96 54 86 68" stroke="${FOREGROUND}" stroke-width="6" fill="none" stroke-linecap="round"/>
       <path d="M96 30 Q112 54 96 78" stroke="${FOREGROUND}" stroke-width="6" fill="none" stroke-linecap="round"/>
+    `;
+  }
+
+  private shuffleArrows(aColor: string) {
+    return `
+      <path d="M30 46 H50 C74 46 78 98 102 98 H110" stroke="${aColor}" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M30 98 H50 C74 98 78 46 102 46 H110" stroke="${aColor}" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M98 34 L112 46 L98 58" stroke="${aColor}" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M98 86 L112 98 L98 110" stroke="${aColor}" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    `;
+  }
+
+  private repeatArrows(aColor: string) {
+    return `
+      <path d="M36 72 V64 A18 18 0 0 1 54 46 H106" stroke="${aColor}" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M94 34 L108 46 L94 58" stroke="${aColor}" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M108 72 V80 A18 18 0 0 1 90 98 H38" stroke="${aColor}" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M50 86 L36 98 L50 110" stroke="${aColor}" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
     `;
   }
 

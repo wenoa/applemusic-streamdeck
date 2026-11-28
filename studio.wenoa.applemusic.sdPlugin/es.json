@@ -1,6 +1,6 @@
 {
   "Name": "Controles para Apple Music",
-  "Description": "Mirá la portada del tema que suena, reproducí y pausá, marcá favoritos, pasá de tema, cambiá el volumen y reproducí tus playlists en Apple Music.",
+  "Description": "Mirá la portada del tema que suena, reproducí y pausá, marcá favoritos, pasá de tema, activá el aleatorio y la repetición, cambiá el volumen y reproducí tus playlists en Apple Music.",
   "Category": "Controles para Apple Music",
   "studio.wenoa.applemusic.now-playing": {
     "Name": "Sonando ahora",
@@ -25,5 +25,13 @@
   "studio.wenoa.applemusic.playlist": {
     "Name": "Playlist",
     "Tooltip": "Reproduce una de tus playlists"
+  },
+  "studio.wenoa.applemusic.shuffle": {
+    "Name": "Aleatorio",
+    "Tooltip": "Muestra si el aleatorio está activado; al presionarlo lo activa o desactiva"
+  },
+  "studio.wenoa.applemusic.repeat": {
+    "Name": "Repetición",
+    "Tooltip": "Muestra el modo de repetición; al presionarlo pasa entre apagado, todos y uno"
   }
 }

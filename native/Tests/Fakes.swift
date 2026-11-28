@@ -133,8 +133,20 @@ enum Descriptors {
     return descriptor
   }
 
-  static func snapshot(_ state: String, track: String, favorited: Bool, artist: String, album: String) -> NSAppleEventDescriptor {
-    list([text(state), text(track), boolean(favorited), text(artist), text(album)])
+  static func stopped(shuffle aShuffle: Bool, repeating aRepetition: String) -> NSAppleEventDescriptor {
+    list([text("stopped"), boolean(aShuffle), text(aRepetition)])
+  }
+
+  static func snapshot(
+    _ aState: String,
+    shuffle aShuffle: Bool,
+    repeating aRepetition: String,
+    track aTrack: String,
+    favorited aFavorite: Bool,
+    artist anArtist: String,
+    album anAlbum: String
+  ) -> NSAppleEventDescriptor {
+    list([text(aState), boolean(aShuffle), text(aRepetition), text(aTrack), boolean(aFavorite), text(anArtist), text(anAlbum)])
   }
 
   static func artwork(of track: String, _ artwork: Data) throws -> NSAppleEventDescriptor {

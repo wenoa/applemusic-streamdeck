@@ -4,14 +4,18 @@ let musicScriptSource = """
 on snapshot(musicProcess)
 	using terms from application id "com.apple.Music"
 		tell musicProcess
-			if player state is stopped then return {"stopped"}
+			set repeatOfPlayer to "off"
+			if song repeat is all then set repeatOfPlayer to "all"
+			if song repeat is one then set repeatOfPlayer to "one"
+			set modesOfPlayer to {shuffle enabled, repeatOfPlayer}
+			if player state is stopped then return {"stopped"} & modesOfPlayer
 			set stateOfPlayer to "playing"
 			if player state is paused then set stateOfPlayer to "paused"
 			try
 				set trackOfPlayer to current track
-				return {stateOfPlayer, persistent ID of trackOfPlayer, favorited of (my libraryVersionOf(musicProcess, trackOfPlayer)), artist of trackOfPlayer, album of trackOfPlayer}
+				return {stateOfPlayer} & modesOfPlayer & {persistent ID of trackOfPlayer, favorited of (my libraryVersionOf(musicProcess, trackOfPlayer)), artist of trackOfPlayer, album of trackOfPlayer}
 			on error
-				return {"stopped"}
+				return {"stopped"} & modesOfPlayer
 			end try
 		end tell
 	end using terms from
@@ -76,6 +80,36 @@ on toggleFavoriteOfCurrentTrack(musicProcess)
 		end tell
 	end using terms from
 end toggleFavoriteOfCurrentTrack
+
+-- Music applies shuffle and repeat a moment later: each handler waits for it (up to a second), so that the next
+-- command and the situation reported after this one already see the new value.
+on toggleShuffle(musicProcess)
+	using terms from application id "com.apple.Music"
+		tell musicProcess
+			set wantedShuffle to not shuffle enabled
+			set shuffle enabled to wantedShuffle
+			repeat 20 times
+				if shuffle enabled is wantedShuffle then exit repeat
+				delay 0.05
+			end repeat
+		end tell
+	end using terms from
+end toggleShuffle
+
+on changeRepeat(musicProcess)
+	using terms from application id "com.apple.Music"
+		tell musicProcess
+			set wantedRepeat to off
+			if song repeat is off then set wantedRepeat to all
+			if song repeat is all then set wantedRepeat to one
+			set song repeat to wantedRepeat
+			repeat 20 times
+				if song repeat is wantedRepeat then exit repeat
+				delay 0.05
+			end repeat
+		end tell
+	end using terms from
+end changeRepeat
 
 on changeVolumeBy(musicProcess, changeOfVolume)
 	using terms from application id "com.apple.Music"

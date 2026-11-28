@@ -78,6 +78,14 @@ final class Music {
     command("toggleFavoriteOfCurrentTrack", with: [])
   }
 
+  func toggleShuffle() {
+    command("toggleShuffle", with: [])
+  }
+
+  func changeRepeat() {
+    command("changeRepeat", with: [])
+  }
+
   func changeVolume(by somePoints: Int) {
     command("changeVolumeBy", with: [NSAppleEventDescriptor(int32: Int32(somePoints))])
   }

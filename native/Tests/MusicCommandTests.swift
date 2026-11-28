@@ -4,7 +4,7 @@ import Testing
 
 @Suite struct MusicCommandTests {
   let plugin = FakePlugin()
-  let script = FakeMusicScript().replying(to: "snapshot", with: Descriptors.list([Descriptors.text("stopped")]))
+  let script = FakeMusicScript().replying(to: "snapshot", with: Descriptors.stopped(shuffle: true, repeating: "one"))
 
   func execute(_ message: String, running: Bool) -> FakeMusicApplication {
     let application = FakeMusicApplication(isRunning: running)
@@ -20,11 +20,13 @@ import Testing
     ("skipToNextTrack", "skipToNextTrack"),
     ("returnToPreviousTrack", "returnToPreviousTrack"),
     ("toggleFavorite", "toggleFavoriteOfCurrentTrack"),
+    ("toggleShuffle", "toggleShuffle"),
+    ("changeRepeat", "changeRepeat"),
   ]) func runsTheHandlerOfTheCommandAndReportsTheSituation(command: String, handler: String) {
     _ = execute(#"{"command": "\#(command)"}"#, running: true)
 
     #expect(script.handlersCalled() == [handler, "snapshot"])
-    #expect(plugin.events() == [["type": "stopped"]])
+    #expect(plugin.events() == [["type": "stopped", "shuffle": true, "repeat": "one"]])
   }
 
   @Test func changesTheVolumeByThePercentagePoints() {
@@ -78,7 +80,7 @@ import Testing
     _ = execute(#"{"command": "togglePlayback"}"#, running: true)
 
     #expect(plugin.logs == ["togglePlayback failed: -1728 no track"])
-    #expect(plugin.events() == [["type": "stopped"]])
+    #expect(plugin.events() == [["type": "stopped", "shuffle": true, "repeat": "one"]])
   }
 
   @Test func opensMusic() {
@@ -96,6 +98,6 @@ import Testing
   @Test func reportsTheSituationWhenAsked() {
     _ = execute(#"{"command": "reportSituation"}"#, running: true)
 
-    #expect(plugin.events() == [["type": "stopped"]])
+    #expect(plugin.events() == [["type": "stopped", "shuffle": true, "repeat": "one"]])
   }
 }

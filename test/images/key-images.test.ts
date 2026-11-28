@@ -32,6 +32,17 @@ describe("KeyImages", () => {
     expect(decodeURIComponent(new KeyImages(captions).missingPlaylist().dataUri())).toContain(`>${caption}</text>`);
   });
 
+  it.each([
+    ["shuffle", new KeyImages(new EnglishCaptions()).shuffleOn(), new KeyImages(new EnglishCaptions()).shuffleOff()],
+    ["repeat", new KeyImages(new EnglishCaptions()).repeatAll(), new KeyImages(new EnglishCaptions()).repeatOff()],
+  ])("tells %s on apart from off", (_setting, onImage, offImage) => {
+    expect(offImage.dataUri()).not.toBe(onImage.dataUri());
+  });
+
+  it("marks repeating one track with a 1", () => {
+    expect(decodeURIComponent(new KeyImages(new EnglishCaptions()).repeatOne().dataUri())).toContain(">1</text>");
+  });
+
   it("shortens long playlist names", () => {
     const image = new KeyImages(new EnglishCaptions()).playlistNamed("Paramore en Argentina 2023");
 

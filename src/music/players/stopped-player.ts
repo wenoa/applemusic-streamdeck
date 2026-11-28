@@ -1,8 +1,8 @@
 import type { FavoriteKey } from "../../keys/favorite-key";
 import type { NowPlayingKey } from "../../keys/now-playing-key";
-import type { Player } from "./player";
+import { Player } from "./player";
 
-export class StoppedPlayer implements Player {
+export class StoppedPlayer extends Player {
   async renderNowPlayingOn(aKey: NowPlayingKey) {
     await aKey.showPlay();
   }

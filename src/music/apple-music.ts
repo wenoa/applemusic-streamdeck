@@ -71,6 +71,17 @@ export class AppleMusic {
     this.followSituation();
   }
 
+  // Music applies shuffle and repeat a moment later, without notifying them.
+  toggleShuffle() {
+    this.bridge.send({ command: "toggleShuffle" });
+    this.followSituation();
+  }
+
+  changeRepeat() {
+    this.bridge.send({ command: "changeRepeat" });
+    this.followSituation();
+  }
+
   changeVolumeBy(somePercentagePoints: number) {
     this.bridge.send({
       command: "changeVolume",
